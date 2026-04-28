@@ -1,0 +1,20 @@
+{
+  "name": "silver-safe-ai",
+  "version": "1.0.0",
+  "description": "Silver Safe AI - API contracts and mock server for AI safety evaluation platform",
+  "private": true,
+  "scripts": {
+    "test": "jest --verbose",
+    "lint:spec": "node scripts/validate-spec.js",
+    "mock-server": "prism mock api/openapi.yaml --port 3000 --host 0.0.0.0",
+    "mock-server:dynamic": "prism mock api/openapi.yaml --port 3000 --host 0.0.0.0 --dynamic"
+  },
+  "devDependencies": {
+    "@stoplight/prism-cli": "^5.5.0",
+    "@readme/openapi-parser": "^2.6.0",
+    "jest": "^29.7.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

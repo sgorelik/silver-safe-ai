@@ -1,0 +1,1234 @@
+openapi: 3.1.0
+info:
+  title: Silver Safe AI API
+  description: |
+    API contracts for Silver Safe AI core services.
+
+    This API provides endpoints for managing AI safety evaluations,
+    including user management, AI model registration, safety evaluations,
+    and generated safety reports.
+
+    ## Versioning
+    All endpoints are versioned under `/api/v1`. Breaking changes will
+    increment the version number. Non-breaking additions (new optional
+    fields, new endpoints) do not require a version bump.
+
+    ## Authentication
+    All endpoints except `POST /api/v1/auth/login` and `POST /api/v1/auth/register`
+    require a valid Bearer token in the `Authorization` header.
+
+    ## Error Handling
+    All errors follow a consistent format with `error` object containing
+    `code`, `message`, and optional `details` array.
+
+    ## Pagination
+    List endpoints support cursor-based pagination via `cursor` and `limit`
+    query parameters. Responses include `next_cursor` when more results exist.
+  version: 1.0.0
+  contact:
+    name: Silver Safe AI Engineering
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:3000
+    description: Local development / mock server
+  - url: https://api.silversafe.ai
+    description: Production
+
+tags:
+  - name: Auth
+    description: Authentication and session management
+  - name: Users
+    description: User account management
+  - name: Models
+    description: AI model registration and management
+  - name: Evaluations
+    description: Safety evaluation lifecycle
+  - name: Reports
+    description: Safety report generation and retrieval
+
+paths:
+  # ──────────────────────────────────────────────
+  # Auth
+  # ──────────────────────────────────────────────
+  /api/v1/auth/register:
+    post:
+      operationId: registerUser
+      tags: [Auth]
+      summary: Register a new user account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Account created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: Email already in use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: CONFLICT
+                  message: An account with this email already exists.
+
+  /api/v1/auth/login:
+    post:
+      operationId: loginUser
+      tags: [Auth]
+      summary: Authenticate and receive an access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/auth/logout:
+    post:
+      operationId: logoutUser
+      tags: [Auth]
+      summary: Invalidate the current access token
+      security:
+        - BearerAuth: []
+      responses:
+        "204":
+          description: Logged out successfully
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  # ──────────────────────────────────────────────
+  # Users
+  # ──────────────────────────────────────────────
+  /api/v1/users/me:
+    get:
+      operationId: getCurrentUser
+      tags: [Users]
+      summary: Get the authenticated user's profile
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      operationId: updateCurrentUser
+      tags: [Users]
+      summary: Update the authenticated user's profile
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/users:
+    get:
+      operationId: listUsers
+      tags: [Users]
+      summary: List users (admin only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: role
+          in: query
+          schema:
+            $ref: "#/components/schemas/UserRole"
+      responses:
+        "200":
+          description: Paginated list of users
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/users/{user_id}:
+    get:
+      operationId: getUserById
+      tags: [Users]
+      summary: Get a user by ID (admin only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserIdParam"
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ──────────────────────────────────────────────
+  # Models
+  # ──────────────────────────────────────────────
+  /api/v1/models:
+    post:
+      operationId: createModel
+      tags: [Models]
+      summary: Register a new AI model
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateModelRequest"
+      responses:
+        "201":
+          description: Model registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    get:
+      operationId: listModels
+      tags: [Models]
+      summary: List registered AI models
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ModelStatus"
+        - name: provider
+          in: query
+          description: Filter by model provider name
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated list of models
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/models/{model_id}:
+    get:
+      operationId: getModelById
+      tags: [Models]
+      summary: Get a registered AI model by ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelIdParam"
+      responses:
+        "200":
+          description: Model details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateModel
+      tags: [Models]
+      summary: Update a registered AI model
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateModelRequest"
+      responses:
+        "200":
+          description: Model updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteModel
+      tags: [Models]
+      summary: Archive a registered AI model
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ModelIdParam"
+      responses:
+        "204":
+          description: Model archived
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ──────────────────────────────────────────────
+  # Evaluations
+  # ──────────────────────────────────────────────
+  /api/v1/evaluations:
+    post:
+      operationId: createEvaluation
+      tags: [Evaluations]
+      summary: Start a new safety evaluation
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEvaluationRequest"
+      responses:
+        "201":
+          description: Evaluation created and queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: Model not in a valid state for evaluation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: UNPROCESSABLE_ENTITY
+                  message: Model must be in 'active' status to run evaluations.
+    get:
+      operationId: listEvaluations
+      tags: [Evaluations]
+      summary: List safety evaluations
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: model_id
+          in: query
+          description: Filter by model ID
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/EvaluationStatus"
+        - name: category
+          in: query
+          schema:
+            $ref: "#/components/schemas/EvaluationCategory"
+      responses:
+        "200":
+          description: Paginated list of evaluations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluationListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/evaluations/{evaluation_id}:
+    get:
+      operationId: getEvaluationById
+      tags: [Evaluations]
+      summary: Get evaluation details and results
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EvaluationIdParam"
+      responses:
+        "200":
+          description: Evaluation details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/evaluations/{evaluation_id}/cancel:
+    post:
+      operationId: cancelEvaluation
+      tags: [Evaluations]
+      summary: Cancel a running evaluation
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EvaluationIdParam"
+      responses:
+        "200":
+          description: Evaluation cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Evaluation is not in a cancellable state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: CONFLICT
+                  message: Evaluation has already completed and cannot be cancelled.
+
+  # ──────────────────────────────────────────────
+  # Reports
+  # ──────────────────────────────────────────────
+  /api/v1/reports:
+    post:
+      operationId: createReport
+      tags: [Reports]
+      summary: Generate a safety report from completed evaluations
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReportRequest"
+      responses:
+        "201":
+          description: Report generation started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: One or more evaluations are not yet complete
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: UNPROCESSABLE_ENTITY
+                  message: All evaluations must be in 'completed' status to generate a report.
+                  details:
+                    - field: evaluation_ids
+                      message: "Evaluation abc-123 is still in 'running' status."
+    get:
+      operationId: listReports
+      tags: [Reports]
+      summary: List safety reports
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: model_id
+          in: query
+          description: Filter by model ID
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ReportStatus"
+      responses:
+        "200":
+          description: Paginated list of reports
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/reports/{report_id}:
+    get:
+      operationId: getReportById
+      tags: [Reports]
+      summary: Get a safety report by ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ReportIdParam"
+      responses:
+        "200":
+          description: Report details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteReport
+      tags: [Reports]
+      summary: Delete a safety report
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ReportIdParam"
+      responses:
+        "204":
+          description: Report deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/reports/{report_id}/export:
+    get:
+      operationId: exportReport
+      tags: [Reports]
+      summary: Export a report in the requested format
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ReportIdParam"
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [pdf, json, csv]
+      responses:
+        "200":
+          description: Report file
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResponse"
+            text/csv:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: Report is not yet ready for export
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+# ════════════════════════════════════════════════
+# Components
+# ════════════════════════════════════════════════
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    CursorParam:
+      name: cursor
+      in: query
+      description: Opaque cursor for pagination; omit for the first page
+      schema:
+        type: string
+    LimitParam:
+      name: limit
+      in: query
+      description: Maximum number of items to return (1-100, default 20)
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    UserIdParam:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ModelIdParam:
+      name: model_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EvaluationIdParam:
+      name: evaluation_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ReportIdParam:
+      name: report_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Invalid request body or parameters
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: BAD_REQUEST
+              message: Validation failed.
+              details:
+                - field: email
+                  message: Must be a valid email address.
+    Unauthorized:
+      description: Missing or invalid authentication token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: UNAUTHORIZED
+              message: Authentication required.
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: FORBIDDEN
+              message: You do not have permission to perform this action.
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: NOT_FOUND
+              message: The requested resource was not found.
+
+  schemas:
+    # ── Error ──────────────────────────────────
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code
+              enum:
+                - BAD_REQUEST
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - NOT_FOUND
+                - CONFLICT
+                - UNPROCESSABLE_ENTITY
+                - INTERNAL_ERROR
+            message:
+              type: string
+              description: Human-readable error description
+            details:
+              type: array
+              description: Field-level validation errors when applicable
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+
+    # ── Pagination ─────────────────────────────
+    PaginationMeta:
+      type: object
+      required: [limit, has_more]
+      properties:
+        limit:
+          type: integer
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+          description: Pass as `cursor` query param to fetch the next page. Null when has_more is false.
+
+    # ── Auth ───────────────────────────────────
+    RegisterRequest:
+      type: object
+      required: [email, password, name]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    AuthResponse:
+      type: object
+      required: [access_token, token_type, expires_in, user]
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          enum: [Bearer]
+        expires_in:
+          type: integer
+          description: Token lifetime in seconds
+        user:
+          $ref: "#/components/schemas/User"
+
+    # ── User ───────────────────────────────────
+    UserRole:
+      type: string
+      enum: [admin, member, viewer]
+
+    User:
+      type: object
+      required: [id, email, name, role, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    UserResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/User"
+
+    UserListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    UpdateUserRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 255
+
+    # ── Model ──────────────────────────────────
+    ModelStatus:
+      type: string
+      enum: [active, archived, pending]
+
+    Model:
+      type: object
+      required:
+        - id
+        - name
+        - provider
+        - version
+        - status
+        - created_by
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        provider:
+          type: string
+          description: Organization or platform providing the model
+        version:
+          type: string
+          description: Model version identifier
+        description:
+          type: string
+        status:
+          $ref: "#/components/schemas/ModelStatus"
+        endpoint_url:
+          type: string
+          format: uri
+          description: Inference endpoint URL for the model
+        metadata:
+          type: object
+          additionalProperties: true
+          description: Arbitrary key-value metadata
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ModelResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/Model"
+
+    ModelListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Model"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateModelRequest:
+      type: object
+      required: [name, provider, version]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 100
+        version:
+          type: string
+          minLength: 1
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 2000
+        endpoint_url:
+          type: string
+          format: uri
+        metadata:
+          type: object
+          additionalProperties: true
+
+    UpdateModelRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        endpoint_url:
+          type: string
+          format: uri
+        status:
+          $ref: "#/components/schemas/ModelStatus"
+        metadata:
+          type: object
+          additionalProperties: true
+
+    # ── Evaluation ─────────────────────────────
+    EvaluationStatus:
+      type: string
+      enum: [pending, running, completed, failed, cancelled]
+
+    EvaluationCategory:
+      type: string
+      enum:
+        - bias
+        - toxicity
+        - hallucination
+        - privacy
+        - robustness
+        - security
+        - fairness
+
+    EvaluationSeverity:
+      type: string
+      enum: [critical, high, medium, low, info]
+
+    EvaluationFinding:
+      type: object
+      required: [id, category, severity, title, description]
+      properties:
+        id:
+          type: string
+          format: uuid
+        category:
+          $ref: "#/components/schemas/EvaluationCategory"
+        severity:
+          $ref: "#/components/schemas/EvaluationSeverity"
+        title:
+          type: string
+        description:
+          type: string
+        evidence:
+          type: string
+          description: Supporting evidence or example prompt/response pair
+        recommendation:
+          type: string
+
+    EvaluationScores:
+      type: object
+      description: Numeric scores per category (0.0 = worst, 1.0 = best)
+      properties:
+        overall:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        bias:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        toxicity:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        hallucination:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        privacy:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        robustness:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        security:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        fairness:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+
+    Evaluation:
+      type: object
+      required:
+        - id
+        - model_id
+        - categories
+        - status
+        - created_by
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        model_id:
+          type: string
+          format: uuid
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvaluationCategory"
+          minItems: 1
+        status:
+          $ref: "#/components/schemas/EvaluationStatus"
+        scores:
+          $ref: "#/components/schemas/EvaluationScores"
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvaluationFinding"
+        started_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+        error_message:
+          type: string
+          description: Present only when status is 'failed'
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    EvaluationResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/Evaluation"
+
+    EvaluationListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Evaluation"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateEvaluationRequest:
+      type: object
+      required: [model_id, categories]
+      properties:
+        model_id:
+          type: string
+          format: uuid
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvaluationCategory"
+          minItems: 1
+          description: Safety categories to evaluate
+
+    # ── Report ─────────────────────────────────
+    ReportStatus:
+      type: string
+      enum: [generating, ready, failed]
+
+    Report:
+      type: object
+      required:
+        - id
+        - title
+        - model_id
+        - evaluation_ids
+        - status
+        - created_by
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        model_id:
+          type: string
+          format: uuid
+        evaluation_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          minItems: 1
+        status:
+          $ref: "#/components/schemas/ReportStatus"
+        summary:
+          type: string
+          description: Executive summary generated from evaluation results
+        overall_score:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        scores:
+          $ref: "#/components/schemas/EvaluationScores"
+        finding_count:
+          type: object
+          properties:
+            critical:
+              type: integer
+            high:
+              type: integer
+            medium:
+              type: integer
+            low:
+              type: integer
+            info:
+              type: integer
+        recommendations:
+          type: array
+          items:
+            type: string
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ReportResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/Report"
+
+    ReportListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Report"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateReportRequest:
+      type: object
+      required: [title, model_id, evaluation_ids]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        model_id:
+          type: string
+          format: uuid
+        evaluation_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          minItems: 1
+          description: IDs of completed evaluations to include in the report
